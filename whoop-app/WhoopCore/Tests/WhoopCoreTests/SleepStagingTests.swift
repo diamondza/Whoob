@@ -297,6 +297,9 @@ private func goldenSleepRows() throws -> [SleepSample] {
   #expect(credited > truncated)
   // hand-check one composite: asleep=240, tib=250 → dur 240/480=.5; eff 240/250=.96; stage 110/(0.4·240)>1 → capped 1
   let s = SleepStaging.compositeScore(deepMin: 60, remMin: 50, lightMin: 130, wakeMin: 10)
-  let expected = 100 * (0.55 * (240.0 / 480) + 0.25 * (240.0 / 250) + 0.20 * 1.0)
+  // Typed sub-expressions: Swift 6.1 (Xcode 16) times out type-checking the one-line literal form.
+  let dur: Double = 240.0 / 480
+  let eff: Double = 240.0 / 250
+  let expected: Double = 100 * (0.55 * dur + 0.25 * eff + 0.20 * 1.0)
   #expect(abs(s - expected) < 0.001)
 }
