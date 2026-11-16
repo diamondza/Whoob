@@ -1,0 +1,312 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "empty",
+      "checks": [],
+      "now": 1700000000.0,
+      "expected": {
+        "status": "clear",
+        "recentIrregularCount": 0,
+        "validChecksInWindow": 0,
+        "lastCheck": null
+      }
+    },
+    {
+      "name": "all_regular",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700001800.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700005400.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700007200.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700009000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700010800.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700012600.0,
+          "isIrregular": false
+        }
+      ],
+      "now": 1700028800.0,
+      "expected": {
+        "status": "clear",
+        "recentIrregularCount": 0,
+        "validChecksInWindow": 8,
+        "lastCheck": 1700012600.0
+      }
+    },
+    {
+      "name": "single_irregular",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700001800.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": true
+        }
+      ],
+      "now": 1700005400.0,
+      "expected": {
+        "status": "monitoring",
+        "recentIrregularCount": 1,
+        "validChecksInWindow": 3,
+        "lastCheck": 1700003600.0
+      }
+    },
+    {
+      "name": "five_of_six",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700007200.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700010800.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700014400.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700018000.0,
+          "isIrregular": true
+        }
+      ],
+      "now": 1700018000.0,
+      "expected": {
+        "status": "flagged",
+        "recentIrregularCount": 5,
+        "validChecksInWindow": 6,
+        "lastCheck": 1700018000.0
+      }
+    },
+    {
+      "name": "four_of_six",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700007200.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700010800.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700014400.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700018000.0,
+          "isIrregular": true
+        }
+      ],
+      "now": 1700018000.0,
+      "expected": {
+        "status": "monitoring",
+        "recentIrregularCount": 4,
+        "validChecksInWindow": 6,
+        "lastCheck": 1700018000.0
+      }
+    },
+    {
+      "name": "spread_beyond_48h",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700054000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700108000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700162000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700216000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700270000.0,
+          "isIrregular": true
+        }
+      ],
+      "now": 1700270000.0,
+      "expected": {
+        "status": "monitoring",
+        "recentIrregularCount": 6,
+        "validChecksInWindow": 4,
+        "lastCheck": 1700270000.0
+      }
+    },
+    {
+      "name": "reset_after_three_regular",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700007200.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700010800.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700014400.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700018000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700021600.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700025200.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700028800.0,
+          "isIrregular": false
+        }
+      ],
+      "now": 1700028800.0,
+      "expected": {
+        "status": "clear",
+        "recentIrregularCount": 3,
+        "validChecksInWindow": 9,
+        "lastCheck": 1700028800.0
+      }
+    },
+    {
+      "name": "two_regular_no_reset",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700007200.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700010800.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700014400.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700018000.0,
+          "isIrregular": true
+        },
+        {
+          "ts": 1700021600.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700025200.0,
+          "isIrregular": false
+        }
+      ],
+      "now": 1700025200.0,
+      "expected": {
+        "status": "flagged",
+        "recentIrregularCount": 4,
+        "validChecksInWindow": 8,
+        "lastCheck": 1700025200.0
+      }
+    },
+    {
+      "name": "window_excludes_stale",
+      "checks": [
+        {
+          "ts": 1700000000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700003600.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700216000.0,
+          "isIrregular": false
+        },
+        {
+          "ts": 1700219600.0,
+          "isIrregular": false
+        }
+      ],
+      "now": 1700223200.0,
+      "expected": {
+        "status": "clear",
+        "recentIrregularCount": 0,
+        "validChecksInWindow": 2,
+        "lastCheck": 1700219600.0
+      }
+    }
+  ]
+}

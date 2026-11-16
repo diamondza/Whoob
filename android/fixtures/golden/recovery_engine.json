@@ -1,0 +1,165 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "warmup_then_ready",
+      "weights": [
+        0.55,
+        0.2,
+        0.1,
+        0.15
+      ],
+      "nights": [
+        {
+          "hrv": 45.0,
+          "rhr": 56.0,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 52,
+          "rhr": 54,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 48,
+          "rhr": 57,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 55,
+          "rhr": 53,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 50,
+          "rhr": 55,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 47,
+          "rhr": 58,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 53,
+          "rhr": 52,
+          "resp": null,
+          "sleepScore": null
+        },
+        {
+          "hrv": 50,
+          "rhr": 55,
+          "resp": null,
+          "sleepScore": null
+        }
+      ],
+      "results": [
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 1
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 2
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 3
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 4
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 5
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 6
+        },
+        {
+          "recovery": null,
+          "readiness": null,
+          "ready": false,
+          "nights": 7
+        },
+        {
+          "recovery": 51.689817102331816,
+          "readiness": 51.35185368186545,
+          "ready": true,
+          "nights": 8
+        }
+      ]
+    },
+    {
+      "name": "good_vs_bad",
+      "weights": [
+        0.55,
+        0.2,
+        0.1,
+        0.15
+      ],
+      "good_night": {
+        "hrv": 70,
+        "rhr": 49
+      },
+      "good_result": {
+        "recovery": 99.94987931958306,
+        "readiness": 89.95990345566645,
+        "ready": true,
+        "nights": 8
+      },
+      "bad_night": {
+        "hrv": 32,
+        "rhr": 64
+      },
+      "bad_result": {
+        "recovery": 0.000652893510749708,
+        "readiness": 10.000522314808599,
+        "ready": true,
+        "nights": 8
+      }
+    },
+    {
+      "name": "tuned_weights_sleep_only",
+      "weights": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "prewarm_note": "10 manual baseline updates per ScoresTests; see spec",
+      "night": {
+        "hrv": 70,
+        "rhr": 62,
+        "resp": 14,
+        "sleepScore": 90
+      },
+      "result": {
+        "recovery": 99.99999999896956,
+        "readiness": 86.99999999948477,
+        "ready": true,
+        "nights": 11
+      }
+    }
+  ]
+}

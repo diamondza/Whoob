@@ -1,0 +1,4 @@
+<resources>
+    <!-- Replace with your Web OAuth client id before enabling Google cloud sync. -->
+    <string name="server_client_id" translatable="false">your-web-client-id.apps.googleusercontent.com</string>
+</resources>

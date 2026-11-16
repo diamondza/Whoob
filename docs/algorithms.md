@@ -1,0 +1,238 @@
+# Algorithms — pure WhoopCore algorithms (Swift ↔ Kotlin parity contract)
+
+This is the contract for porting GenieMax's deterministic health math to Kotlin (`android/core`).
+**Source of truth = the Swift in `../whoop-app/WhoopCore/Sources/WhoopCore/`.** Mirror it; do not invent.
+Parity is verified against `android/fixtures/golden/*.json` (see §Golden vectors). Default tolerance **1e-9**
+for doubles unless a fixture says otherwise.
+
+> PILOT (do first, to validate the orchestration loop): **`RollingBaseline` → `Scores` → `RecoveryEngine`**.
+> The rest (SleepStaging, calories/TRIMP, NapDetector, AFScreen) come after the pilot passes parity.
+
+---
+
+## 1. `RollingBaseline` — EWMA mean + variance with a ≥7-obs readiness gate
+Swift: `Baseline.swift`. Port to `com.tata.whoop.core.RollingBaseline` (pure Kotlin data class / class).
+
+Fields: `alpha: Double`, `n: Int` (private set), `mean: Double` (private set), `variance: Double` (private set).
+Init: `n=0, mean=0, variance=0`. Derived: `sd = sqrt(variance)`, `ready = n >= 7`.
+
+```
+update(x):
+  n += 1
+  if n == 1: mean = x; variance = 0; return        // first obs seeds the mean
+  d = x - mean
+  mean = mean + alpha * d                           // EWMA mean (West incremental)
+  variance = (1 - alpha) * (variance + alpha * d * d)
+
+z(x): return (ready && sd > 0) ? (x - mean) / sd : null   // null while warming up / degenerate
+```
+Notes:
+- `z` returns **null** (Kotlin `Double?`) until `n>=7` AND `sd>0`. This gray-out is load-bearing; keep it.
+- Typical alphas: HRV 0.25 (~7-day), RHR/resp/sleep/temp 0.0645 (~30-day), rest-baselines 0.13 (~14-day).
+  The alpha is per-baseline; the algorithm is identical.
+
+## 2. `Scores` — composite scores (stateless functions)
+Swift: `Scores.swift`. Port to `com.tata.whoop.core.Scores` (object with pure functions).
+
+- `phi(s) = 0.5 * (1 + erf(s / sqrt(2)))` — standard-normal CDF. **Kotlin has no `erf` in stdlib** → port an
+  `erf` (e.g. Abramowitz-Stegun 7.1.26, or a high-precision rational approx). The golden `phi` cases pin the
+  required accuracy (≥1e-9 vs the values in `fixtures/golden/scores.json`). Verify your `erf` against them.
+- `recovery(zHRV, zRHR, zRR, zSleep, weights=[0.55,0.20,0.10,0.15]) = 100 * phi(w0*zHRV - w1*zRHR - w2*zRR + w3*zSleep)`.
+  If `weights.size < 4`, fall back to the default. Note the **signs**: RHR and RR subtract; HRV and Sleep add.
+- `strain(trimp, tau) = 21 * (1 - exp(-trimp / tau))`.
+- `strainTarget(recovery) = min(20, max(6, 8 + recovery/100 * 10))`.
+- `sleepNeedH(base, dayStrain, debtH) = base + (dayStrain/21)*0.75 + min(debtH*0.3, 1.5)`.
+- `calibrateTau(whoopStrain, trimp) = -trimp / ln(1 - whoopStrain/21)`.
+- `performanceModel(dailyLoads, ctlTau=42, atlTau=7)` → list of `Load(ctl, atl, tsb=ctl-atl)`:
+  ```
+  kc = exp(-1/ctlTau); ka = exp(-1/atlTau); ctl=0; atl=0
+  for L in dailyLoads: ctl = ctl*kc + L*(1-kc); atl = atl*ka + L*(1-ka); emit Load(ctl, atl, ctl-atl)
+  ```
+- `acwr(acute, chronic) = chronic==0 ? null : acute/chronic`.
+- `readiness(recovery, sleepScore, tsbNorm, illnessPenalty=0) = clamp(0.5*recovery + 0.3*sleepScore + 0.2*tsbNorm - illnessPenalty, 0, 100)`.
+
+## 3. `RecoveryEngine.process` — one night → Recovery/Readiness, folding baselines
+Swift: `RecoveryEngine.swift`. Port to `com.tata.whoop.core.RecoveryEngine`.
+
+`RecoveryResult(recovery: Double?, readiness: Double?, ready: Boolean, nights: Int)`.
+
+`process(hrv, rhr, resp: Double?, sleepScore: Double?, tsbNorm=50, illnessPenalty=0, state)` — **mutates state**:
+```
+lnHRV = ln(max(hrv, 1))
+zHRV  = state.hrvBaseline.z(lnHRV)        // z computed vs history BEFORE folding tonight in
+zRHR  = state.rhrBaseline.z(rhr)
+zResp = resp != null ? state.respBaseline.z(resp) : null
+zSleep= sleepScore != null ? state.sleepBaseline.z(sleepScore) : null
+state.hrvBaseline.update(lnHRV); state.rhrBaseline.update(rhr)
+if resp != null: state.respBaseline.update(resp)
+if sleepScore != null: state.sleepBaseline.update(sleepScore)
+if zHRV == null || zRHR == null: return RecoveryResult(null, null, false, state.hrvBaseline.n)   // the two dominant terms required
+rec = Scores.recovery(zHRV, zRHR, zResp ?: 0, zSleep ?: 0, state.params.recoveryWeights)
+rdy = Scores.readiness(rec, sleepScore ?: rec, tsbNorm, illnessPenalty)
+return RecoveryResult(rec, rdy, true, state.hrvBaseline.n)
+```
+Critical ordering: **HRV is fed in ln-space** (`ln(max(hrv,1))`); the baseline stores ln-RMSSD, not raw.
+z is computed against the pre-update baseline (compare tonight to history), THEN tonight folds in.
+
+The `state` for the pilot needs at least: `hrvBaseline, rhrBaseline, respBaseline, sleepBaseline` (alpha
+0.25/0.0645/0.0645/0.0645 per `PersistedState.init`, BUT the pilot fixtures use alpha 0.25 for all four —
+see fixture `weights`/notes) and `params.recoveryWeights`. The full `PersistedState` is defined in `whoop-app/WhoopCore/Sources/WhoopCore/`.
+
+---
+
+## Golden vectors — `android/fixtures/golden/*.json`
+Generated by `android/fixtures/gen_golden.py`, a Python mirror of the Swift formulas that is **self-checked
+against the exact values asserted in the Swift `ScoresTests`/`BaselineTests`/`RecoveryEngineTests`** (phi(1),
+recovery composite 84.134475, performanceModel, calibrateTau 153.428925, etc.) before it writes anything.
+So the fixtures are authoritative: Swift, Python, and your Kotlin must all agree.
+
+- **`scores.json`** — `{tolerance, cases:[{fn, args, expected}]}`. `fn` ∈ phi, recovery, recovery_w (weights in
+  args), strain, calibrateTau, acwr (expected null when chronic=0), readiness, performanceModel (expected =
+  list of `{ctl,atl,tsb}`).
+- **`baseline.json`** — `cases:[{name, alpha, updates:[...], after_each/final: {n,mean,variance,sd,ready}, z_query:{x,z}}]`.
+  `z` is `null` where the gate/degenerate rule applies. Replay `updates` through `update()` and compare snapshots.
+- **`recovery_engine.json`** — `cases:[{name, weights, nights/night, results/result: {recovery,readiness,ready,nights}}]`.
+  `recovery`/`readiness` are `null` until ready. Replay `process()` in order on a fresh state with the given `weights`.
+- **`physiology.json`** — `cases:[{fn, args, expected}]` (see §4). Generated by `gen_golden_physiology.py`
+  (self-checked vs Swift MetricsTests/ActivityTests/DeepAnalysisTier3Tests).
+
+**Kotlin test pattern** (`:core` JUnit): load each JSON from `fixtures/golden/` (wire the path via a test
+resource or a relative `../fixtures/golden`), replay the same calls, assert `abs(got - expected) <= tolerance`
+(and `got == null` where expected is null). Never weaken a parity test to make it pass.
+
+To regenerate after the Swift changes: `python android/fixtures/gen_golden.py` (run from repo root; it re-runs
+the self-check first and aborts if the mirror ever drifts from the Swift-asserted values).
+
+---
+
+## 4. `Physiology` — HR-derived physiology, energy, training effect (stateless functions)
+Swift: `Physiology.swift`. Port to `com.tata.whoop.core.Physiology` (object). All pure; golden file `physiology.json`.
+Mirror EXACTLY (signatures + constants); these are textbook formulas with locked coefficients:
+- `tanakaHRmax(age) = 208 - 0.7*age`
+- `karvonenHRR(hr, hrMax, hrRest) = (hr-hrRest)/(hrMax-hrRest)`
+- `karvonenZone(hr, hrMax, hrRest): Int` — r<0.5→0; r>=1.0→4; else `(r-0.5)/0.1` truncated-to-Int +1
+- `banisterTRIMP(dtMin, hrr, male)` — x=clamp(hrr,0,1); factor = male? 0.64*e^(1.92x) : 0.86*e^(1.67x); = max(0,dtMin)*x*factor
+- `uthVO2max(hrMax, hrRest) = 15.3*hrMax/hrRest`
+- `kcalPerMin(hr, weightKg, age, male=true)` — Keytel, sex-specific lin combo / 4.184, floored at 0
+- `mifflinBMR(weightKg, heightCm, age, male) = 10*w + 6.25*h - 5*age + (male?5:-161)`
+- `katchMcArdleBMR(weightKg, bodyFatPct)` — lbm=w*(1-bf/100); 370+21.6*lbm
+- `epocKcal(strain, activeKcal)` — frac=clamp(0.03+strain/21*0.12, 0.03, 0.15); max(0, activeKcal*frac)
+- `branchedKcalPerMin(hr, accelG: Double?, weightKg, heightCm, age, male, hrMax, hrRest)` — see Swift; accelMETGain=20.0;
+  rmr=mifflin/1440; hrEE=max(rmr, kcalPerMin); accEE = accelG!=null ? rmr*(1+clamp(20*a,0,10)) : hrEE;
+  w=clamp((hrr-0.30)/0.20, 0, 1); return w*hrEE + (1-w)*accEE
+- `metForActivity(type): Double` — map (Run 9, Bike 7, Walk 3.5, Strength 5, HIIT 8, Cardio 7, Yoga 2.5, Swim 8, else 6)
+- `metKcal(type, weightKg, minutes) = metForActivity*3.5*weightKg/200*max(0,minutes)`
+- `reconcileSessionKcal(hrKcal, type, weightKg, minutes, avgHRR) -> (kcal, method)` — Strength/Yoga→MET; avgHRR>=0.30→HR; else MET
+- `stepsKcal(steps, weightKg, heightCm)` — strideM=h/100*0.414; km=max(0,steps)*strideM/1000; km*weightKg*0.74
+- `EnergyBalance(expended, intake, weightKg)` — balance=intake-expended; kgPerWeek=bal*7/7700; lbPerWeek=bal*7/3500;
+  status (string): bal<=-250 → (-kgPerWeek>weightKg*0.01 || bal<-1000 ? "deficit_aggressive" : "deficit_healthy");
+  bal>=250 → "surplus"; else "maintenance"
+- `recoveryHours(strain, recovery)` — factor=1.3-recovery/100*0.8; min(72, max(0,strain)*2.2*factor) ROUNDED (round-half-to-even/away? use `.rounded()` = round-half-away-from-zero; match the fixture)
+- `trainingEffect(strain): String` — >=18 Overreaching / >=14 Highly improving / >=10 Improving / >=5 Maintaining / else Minor
+- `strainBand(s): String` — >=18 All-out / >=14 High / >=10 Moderate / else Light
+- `trainingEffectAerobic(zoneMin: List<Double>)` — needs >=5; load=z1+2z2+3z3+z4; min(5, load/30) (0 if <5 elems)
+- `trainingEffectAnaerobic(zoneMin)` — load=z3+3z4; min(5, load/8)
+- `autonomicBalance(sd1, sd2) -> (ratio, label)` — sd2<=0 → (0, "-"); else r=sd1/sd2, label >=0.5 Parasympathetic (recovery) / >=0.3 Balanced / else Sympathetic (stress)
+- `fitnessAgeBreakdown(vo2max, rhr: Double?, bodyFatPct: Double?, smi: Double?=null, measured=false, age, male)` and
+  `fitnessAge(...)` (calls breakdown). base=male?38:33; slope=male?0.325:0.30; vo2BaselineAge=20+(base-vo2max)/slope;
+  add rhr term (r-60)*0.08 (measured=true), fat term (bf-(male?18:25))*0.15, muscle term (ref(male?8.5:6.5)-smi)*1.5;
+  fitnessAge=clamp(fa, 18, 85). Terms list `{key,inputValue,deltaYears,measured}`.
+
+The `physiology.json` cases use `fn` + `args` + `expected` (numbers, or for `reconcileSessionKcal`/`autonomicBalance`
+an object, for `fitnessAgeBreakdown` an object with `terms`). `recoveryHours`/`karvonenZone` expected are whole
+numbers. NOTE Kotlin `Int((r-0.5)/0.1)+1` = truncate-toward-zero (use `.toInt()`).
+
+## 5. `AFScreen` — passive AFib SCREENING confirmation state machine (non-diagnostic)
+Swift: `AFScreen.swift`. Port to `com.tata.whoop.core.AFScreen` (object). Golden file `afscreen.json`.
+Model the Swift `Date` as **epoch SECONDS (Double)** in Kotlin (fixtures use `ts` = seconds; t0=1_700_000_000,
+checks at t0 + h*3600). Data: `AFCheck(ts: Double, isIrregular: Boolean)`, `enum class AFStatus { clear, monitoring, flagged }`,
+`AFOutcome(status: AFStatus, recentIrregularCount: Int, validChecksInWindow: Int, lastCheck: Double?)`.
+
+`evaluate(checks: List<AFCheck>, now: Double, windowHours=48.0, confirmIrregular=5, confirmWindow=6, resetRegular=3): AFOutcome`:
+- sort by ts; empty → `AFOutcome(clear, 0, 0, null)`.
+- Fold chronologically: track `status` (start clear) + `consecutiveRegular`. For each check, if irregular: reset
+  consecutiveRegular=0; take checks `[0..i]` with `ts >= c.ts - windowHours*3600`, last `confirmWindow` of them;
+  if irregular-count >= confirmIrregular → status=flagged; else if status != flagged → status=monitoring. If regular:
+  consecutiveRegular++; if >= resetRegular → status=clear.
+- Display vs `now`: `validChecksInWindow` = checks with ts >= now - windowHours*3600; `recentIrregularCount` =
+  irregular among the LAST `confirmWindow` checks overall; `lastCheck` = max ts.
+
+Fixture format `afscreen.json`: `cases:[{name, checks:[{ts,isIrregular}], now, expected:{status,recentIrregularCount,validChecksInWindow,lastCheck}}]`.
+`status` is the enum name string; `lastCheck` may be null. Replay evaluate() and assert each field
+(status by name, ints equal, lastCheck null-or-equal within tolerance).
+
+## 6. `NapDetector` — daytime nap detection from the per-minute HR/steps ring
+Swift: `NapDetector.swift`. Port to `com.tata.whoop.core.NapDetector` (object). Golden file `napdetector.json`.
+Data: `data class HRRow(val ts: Double, val hr: Double, val steps: Int)`;
+`data class Nap(val start: Double, val end: Double, val avgHR: Int, val confidence: NapConfidence, val hrVolatility: Double)`
+with `val durationMin: Int get() = max(0, ((end-start)/60).toInt())`; `enum class NapConfidence { high, low }`.
+- `hrVolatility(hr: List<Double>, window: Int = 10): Double` — filter hr>0; <2 → 0; population SD (÷n); if size<=window
+  → SD of all; else median (`sorted[size/2]`) of the rolling window SDs.
+- `detect(rows: List<HRRow>, restHR: Double, minMin=20, stillSteps=3, hrMargin=10.0, gapTol=3, minHRDrop=0.0,
+   preWindowMin=12, maxHRVolatility=0.0, exclude: List<Pair<Double,Double>> = emptyList()): List<Nap>` — port the Swift
+  EXACTLY: sort by ts; <minMin → empty; per-minute quiet = hr>0 && stepDelta(max(0, steps[i]-steps[i-1]), 0 at i==0) <= stillSteps
+  && hr <= restHR+hrMargin; extend quiet runs tolerating <=gapTol non-quiet (track lastQuiet); s=rows[i].ts,
+  e=rows[lastQuiet].ts+60; keep if `((e-s)/60).toInt() >= minMin` AND not overlapping any exclude window
+  (s < w.end && e > w.start); runAvg = mean of hr>0 in [i..lastQuiet]; confidence/keep gate per Swift (minHRDrop:
+  preAvg over [i-preWindowMin, i), droppedEnough = preAvg==null || runAvg<=preAvg-minHRDrop; clearlyAsleep = runAvg in
+  (0, restHR+3]; maxHRVolatility: vol=hrVolatility(hrs), stable = vol<=max, volOK = vol<=max*2; keep = (droppedEnough||clearlyAsleep)&&volOK;
+  conf = (droppedEnough&&stable)?high:low). **avgHR = round-half-AWAY**: use `kotlin.math.floor(runAvg + 0.5).toInt()`
+  (NOT `round()`, to match Swift `.rounded()`; runAvg ≥ 0). i = lastQuiet+1.
+
+Fixture `napdetector.json` = `{tolerance, detect_cases:[{name, rows:[{ts,hr,steps}], params:{restHR, minHRDrop?,
+maxHRVolatility?, exclude?:[{start,end}]}, expected:[{start,end,avgHR,confidence,hrVolatility,durationMin}]}],
+volatility_cases:[{hr:[...], expected}]}`. Replay detect()/hrVolatility(); assert nap count, then each nap's
+start/end (assertClose), avgHR (Int equal), confidence (enum name), hrVolatility (assertClose), durationMin (Int).
+
+## 7. `SleepStaging` — sleep window + AASM staging (port the Swift LINE-FOR-LINE)
+Swift: `SleepStaging.swift` (415 lines). Port to `com.tata.whoop.core.SleepStaging` (object). Golden file
+`sleepstaging.json` (generated from REAL Swift on the Mac via `android/tools/sleepstaging-golden-export`, run
+with `TZ=UTC`). This is the most complex module — **mirror the Swift exactly**, don't restructure. The golden
+includes the full hypnogram + hrTrack + every scalar field, so any deviation fails the test.
+
+Data structures (mirror Swift):
+- `data class SleepSample(val ts: Double, val hr: Double?, val hrv: Double?, val motion: Double, val resp: Double?,
+   val temp: Double?, val spo2: Double? = null, val hrSource: String? = null, val hrvSource: String? = null,
+   val hrvQuality: Int? = null)`
+- `data class SleepResult(...)` with ALL fields the golden emits: ok, tibH, tstH, eff, deep, rem, light, wake, nEp,
+  rhr, sleepHRV, sleepResp, sleepScore (Double?), rhrSource, sleepHRVSource, sleepHRVQuality, hypnogram: List<Int>,
+  hrTrack: List<Double>, hypnoStartTs: Double?, hypnoEpochSec: Double, tstRefinedH, effRefined, onsetTrimMin,
+  wakeTrimMin, napLikely: Boolean, partial: Boolean, onsetTs/wakeTs/winStartTs/winEndTs: Double?.
+- `fun stage(rows: List<SleepSample>, wasoMergeMin: Int = 10): SleepResult` + helpers `mean`, `std` (||1 fallback),
+  `mergedSource`, `mainBlock`, plus public `isSustainedWake(recentHR, floor, fracThreshold=0.8)` and
+  `recoveryIndex(rows): Pair<Double,Int>?` (or a small data class {h, score}).
+
+**PARITY HAZARDS — get these exactly right (the golden enforces them):**
+1. **Timezone**: Swift `Calendar.current.component(.hour, ...)` for `isNight`/`napLikely`/`midHour`. The golden was
+   built with `TZ=UTC`, so the Kotlin port MUST extract the hour in **UTC**:
+   `Instant.ofEpochSecond(ts.toLong()).atZone(ZoneOffset.UTC).hour`. (Document this; it's the #1 parity risk.)
+2. **Rounding**: every Swift `.rounded()` = round-half-away-from-zero. Use `floor(x + 0.5)` for the non-negative
+   values (hrvQuality avg, eff/effRefined %, sleepHRVQuality) — NOT `kotlin.math.round`. Swift `.rounded(.down)` =
+   `floor`.
+3. **Epoch bucket**: `Int((r.ts / 60).rounded(.down))` = `floor(ts/60).toLong()`.
+4. **Stable sort for rank-allocation**: `sIdx.sorted { F[$0]! > F[$1]! }` — Swift sort is STABLE; ties keep the
+   original (ascending-index) order. Use a stable Kotlin sort (`sortedWith`) over `sIdx` (already ascending) by
+   DESCENDING F so ties resolve identically. remN = `floor(0.26*nS + 0.5)`, deepN = `floor(0.22*nS + 0.5)`.
+   remSet first (filter F > -1e8), then deepSet from the remainder.
+5. **median**: `arr.sorted()[arr.size / 2]` (used for temp median, rrv median, recoveryIndex trough is `sorted[size/20]`).
+6. **mode3 smoothing**: window [i-1, i+2), first-seen tie-break (iterate in array order, keep first key reaching
+   max count), then 2 passes dissolving isolated bouts (`sm[i]!=sm[i-1] && sm[i-1]==sm[i+1] → sm[i]=sm[i-1]`).
+7. **hypnogram/hrTrack**: `step = max(1, (n+119)/120)` (integer div = ceil-to-120); stride sampling; hrTrack
+   forward-filled, seeded with the first non-null HR (or 0).
+8. Cole-Kripke: weights `[106,54,58,76,230,74,67]`, window k in -4..2, `hi` = `sorted[floor(0.9*count)]` (fallback
+   0.05 if 0), `SC = 20/hi` (or 400), `ck(i) = 0.0001 * Σ W[k+4]*mot[i+k]*SC`, sleepFlag = ck<1.
+9. The PASS-2 refinement (refinedAwake, runStart, rOn/rWake) + sleep-window vitals (rhr = min 5-epoch MA, sleepHRV =
+   mean Deep HRV else mean asleep, sleepScore composite) — port verbatim.
+
+Golden `sleepstaging.json` = `{tolerance:1e-9, tz:"UTC", stage_cases:[{name, wasoMergeMin, rows:[{ts,hr,hrv,motion,
+resp,temp,spo2,hrSource,hrvSource,hrvQuality}], expected:{...all SleepResult fields...}}], sustained_cases:[{recentHR,
+floor, expected:Bool}], recoveryindex_cases:[{hr:[...], expected:{h,score}|null}]}`. Replay stage(rows, wasoMergeMin)
+and assert EVERY field: booleans/ints equal; doubles assertClose(tolerance); nullable doubles null-or-close; hypnogram
+& hrTrack element-by-element (same length + values). For recoveryindex_cases build SleepSamples with only `hr` set.
+To regenerate: export the expected values from the Swift `SleepStaging` implementation with `TZ=UTC` and copy
+the JSON to `android/fixtures/golden/`.
+
+## Out of scope here (later phases, separate specs)
+- BLE protocol → [`ble-protocol.md`](ble-protocol.md).
+- `PersistedState` full schema, history, sync, account model → the WhoopCore sources;
+  E2EE sync design → [`e2ee-sync.md`](e2ee-sync.md).
