@@ -1013,26 +1013,31 @@ public struct BodyRadarView: View {
   let axes: [BodyComposition.RadarAxis]
   public init(axes: [BodyComposition.RadarAxis]) { self.axes = axes }
   public var body: some View {
+    GeometryReader { g in radar(in: g.size) }.frame(height: 210)
+  }
+  // Built outside the GeometryReader closure with explicit CGFloat/Double types: Swift 6.1 (Xcode 16) timed out
+  // type-checking the inline version. Same geometry and drawing.
+  private func radar(in size: CGSize) -> some View {
     let n = axes.count
-    return GeometryReader { g in
-      let cx = g.size.width / 2, cy = g.size.height / 2, R = min(cx, cy) - 28
-      let pt: (Int, Double) -> CGPoint = { i, f in
-        let a = -Double.pi / 2 + 2 * Double.pi * Double(i) / Double(max(1, n))
-        return CGPoint(x: cx + R * f * cos(a), y: cy + R * f * sin(a))
+    let cx: CGFloat = size.width / 2, cy: CGFloat = size.height / 2
+    let R: CGFloat = min(cx, cy) - 28
+    let pt: (Int, Double) -> CGPoint = { i, f in
+      let a: Double = -Double.pi / 2 + 2 * Double.pi * Double(i) / Double(max(1, n))
+      let r: Double = Double(R) * f
+      return CGPoint(x: Double(cx) + r * cos(a), y: Double(cy) + r * sin(a))
+    }
+    let poly: (@escaping (Int) -> Double) -> Path = { f in Path { p in for i in 0..<n { let q = pt(i, f(i)); if i == 0 { p.move(to: q) } else { p.addLine(to: q) } }; p.closeSubpath() } }
+    return ZStack {
+      poly { _ in 1.0 }.stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+      poly { _ in 0.5 }.stroke(Color.secondary.opacity(0.15), lineWidth: 0.7)
+      ForEach(0..<n, id: \.self) { i in Path { p in p.move(to: CGPoint(x: cx, y: cy)); p.addLine(to: pt(i, 1)) }.stroke(Color.secondary.opacity(0.15), lineWidth: 0.6) }
+      poly { _ in 0.8 }.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+      poly { i in axes[i].score / 100 }.fill(Brand.high.opacity(0.18))
+      poly { i in axes[i].score / 100 }.stroke(Brand.high, lineWidth: 1.6)
+      ForEach(0..<n, id: \.self) { i in
+        Text(L(axes[i].label)).font(.system(size: 9)).foregroundStyle(.secondary).position(pt(i, 1.18))
       }
-      let poly: (@escaping (Int) -> Double) -> Path = { f in Path { p in for i in 0..<n { let q = pt(i, f(i)); if i == 0 { p.move(to: q) } else { p.addLine(to: q) } }; p.closeSubpath() } }
-      ZStack {
-        poly { _ in 1.0 }.stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-        poly { _ in 0.5 }.stroke(Color.secondary.opacity(0.15), lineWidth: 0.7)
-        ForEach(0..<n, id: \.self) { i in Path { p in p.move(to: CGPoint(x: cx, y: cy)); p.addLine(to: pt(i, 1)) }.stroke(Color.secondary.opacity(0.15), lineWidth: 0.6) }
-        poly { _ in 0.8 }.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        poly { i in axes[i].score / 100 }.fill(Brand.high.opacity(0.18))
-        poly { i in axes[i].score / 100 }.stroke(Brand.high, lineWidth: 1.6)
-        ForEach(0..<n, id: \.self) { i in
-          Text(L(axes[i].label)).font(.system(size: 9)).foregroundStyle(.secondary).position(pt(i, 1.18))
-        }
-      }
-    }.frame(height: 210)
+    }
   }
 }
 

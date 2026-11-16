@@ -862,9 +862,9 @@ public final class WhoopBLE: NSObject, ObservableObject, CBCentralManagerDelegat
     }
     let need = HealthRef.sleepNeed(age: age)
     let recent = historyDays.suffix(5).filter { $0.sleepScore != nil }
-    let shorts = recent.reversed().prefix { (Double(($0.deep ?? 0) + ($0.rem ?? 0) + ($0.light ?? 0)) / 60) < need - 1 }
+    let shorts = recent.reversed().prefix { $0.asleepHours < need - 1 }
     if shorts.count >= 3 {
-      let avg = shorts.map { Double(($0.deep ?? 0) + ($0.rem ?? 0) + ($0.light ?? 0)) / 60 }.reduce(0, +) / Double(shorts.count)
+      let avg = shorts.map(\.asleepHours).reduce(0, +) / Double(shorts.count)
       if let a = ProactiveInsights.sleepStreakAlert(nights: shorts.count, avgH: avg) {
         fireAnomaly(keyBase: "sleepstreak", title: a.title, body: a.body,
           chatLead: String(format: L("Heads up%@ — that's %d short nights in a row."), n, shorts.count),
@@ -3214,7 +3214,7 @@ public final class WhoopBLE: NSObject, ObservableObject, CBCentralManagerDelegat
       let week = past.suffix(7), prev = past.dropLast(min(7, week.count)).suffix(7)
       if week.count >= 3 {
         let nights = week.filter { $0.sleepScore != nil }
-        let avgH = nights.isEmpty ? 0 : nights.map { Double(($0.deep ?? 0) + ($0.rem ?? 0) + ($0.light ?? 0)) / 60 }.reduce(0, +) / Double(nights.count)
+        let avgH: Double = nights.isEmpty ? 0 : nights.map(\.asleepHours).reduce(0, +) / Double(nights.count)
         let scores = week.compactMap { $0.sleepScore }, recs = week.compactMap { $0.recovery }
         let b = Analytics.behavior(state.workouts, now: now, windowDays: 7)
         let m = ProactiveInsights.weeklyReport(
@@ -4045,5 +4045,14 @@ public final class WhoopBLE: NSObject, ObservableObject, CBCentralManagerDelegat
     live.rmssd = rmssd; live.sdnn = nil; live.sd1 = nil; live.sd2 = nil
     live.hrvSource = "ppg"; live.hrvQuality = r.quality
     lastRMSSD = rmssd; lastRMSSDSource = "ppg"; lastRMSSDQuality = r.quality; lastHRVClock = now
+  }
+}
+
+extension DailyRecord {
+  /// Asleep hours (deep + REM + light minutes ÷ 60). A typed property instead of the inline optional sum, which
+  /// Swift 6.1 (Xcode 16) times out type-checking inside closures.
+  fileprivate var asleepHours: Double {
+    let minutes: Int = (deep ?? 0) + (rem ?? 0) + (light ?? 0)
+    return Double(minutes) / 60
   }
 }
