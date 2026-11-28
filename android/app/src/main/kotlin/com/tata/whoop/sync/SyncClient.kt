@@ -94,7 +94,7 @@ class SyncClient(
         runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: body
 }
 
-class UrlHttpTransport : HttpTransport {
+class UrlHttpTransport(private val followRedirects: Boolean = true) : HttpTransport {
     override suspend fun send(
         method: String,
         url: String,
@@ -103,6 +103,7 @@ class UrlHttpTransport : HttpTransport {
     ): Pair<Int, String> = withContext(Dispatchers.IO) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = followRedirects
             connectTimeout = 15_000
             readTimeout = 15_000
             doInput = true

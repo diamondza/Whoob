@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val whoopBrokerUrl = providers.gradleProperty("whoopBrokerUrl").orNull?.trimEnd('/') ?: ""
+require(whoopBrokerUrl.isEmpty() || whoopBrokerUrl.matches(Regex("https://[A-Za-z0-9.-]+(?::[0-9]+)?"))) {
+    "whoopBrokerUrl must be an HTTPS origin."
+}
+
 android {
     namespace = "com.tata.whoop"
     compileSdk = 35
@@ -18,6 +23,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -29,8 +35,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            val broker = whoopBrokerUrl.ifEmpty { "http://127.0.0.1:8791" }
+            buildConfigField("String", "WHOOP_BROKER_URL", "\"$broker\"")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "WHOOP_BROKER_URL", "\"$whoopBrokerUrl\"")
         }
     }
 }
@@ -43,6 +54,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

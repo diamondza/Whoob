@@ -12,6 +12,8 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanSettings
 import android.bluetooth.le.ScanResult
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -21,7 +23,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
+import com.tata.whoop.BuildConfig
 import com.tata.whoop.core.Accum
 import com.tata.whoop.core.HRV
 import com.tata.whoop.core.StandardHR
@@ -43,14 +48,18 @@ object WhoopBle {
         val status: String = "idle",
         val hr: Int? = null,
         val hrSource: String? = null,
+        val heartRatePackets: Long = 0,
         val battery: Int? = null,
         val serial: String? = null,
         val firmware: String? = null,
+        val model: String? = null,
         val rrCount: Int = 0,
         val rmssd: Double? = null,
         val sdnn: Double? = null,
         val stressSI: Int? = null,
         val lastFrame: String? = null,
+        val historyFrameCount: Int = 0,
+        val lastHistoryHeader: String? = null,
         val log: List<String> = emptyList(),
     )
 
@@ -58,7 +67,7 @@ object WhoopBle {
     val state: StateFlow<LiveState> = mutableState.asStateFlow()
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val accum = Accum()
+    private var accum = Accum()
     private val rrBuf = ArrayList<Double>()
     private val opQueue = ArrayDeque<() -> Unit>()
     private val opLock = Any()
@@ -67,18 +76,25 @@ object WhoopBle {
     private var gatt: BluetoothGatt? = null
     private var writeChar: BluetoothGattCharacteristic? = null
     private var seq = 0
-    private var scanning = false
+    private var activeScan: ScanCallback? = null
     private var opInFlight = false
     private var intendedActive = false
     private var reconnectPending = false
-    private var reconnectBackoffMs = RECONNECT_INITIAL_DELAY_MS
+    private val reconnect = StrapReconnect()
+    private var reconnectDirect = false
+    private var lastDevice: BluetoothDevice? = null
+    private var advertisedName: String? = null
+    private var connectedAtMs: Long? = null
+    private var lastHeartRateLogMs: Long? = null
     private var adapterStateReceiverRegistered = false
     private var watchdogRunning = false
 
     @SuppressLint("MissingPermission")
     fun startScan(context: Context) {
+        if (gatt != null || activeScan != null || reconnectPending) return
         val ctx = context.applicationContext
         appContext = ctx
+        if (!intendedActive) reconnect.reset()
         intendedActive = true
         registerAdapterStateReceiver(ctx)
         startWatchdog()
@@ -88,6 +104,7 @@ object WhoopBle {
     @SuppressLint("MissingPermission")
     private fun startScanInternal() {
         val ctx = appContext ?: return
+        if (!intendedActive || activeScan != null || gatt != null) return
         if (!hasBlePermissions(ctx)) {
             setStatus("missing BLE permission")
             return
@@ -108,12 +125,75 @@ object WhoopBle {
             return
         }
 
-        stopScanInternal(ctx)
-        scanner.startScan(scanCallback)
-        scanning = true
-        reconnectBackoffMs = RECONNECT_INITIAL_DELAY_MS
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (activeScan !== this || !intendedActive || gatt != null || !hasBlePermissions(ctx)) return
+                val name = result.device.name ?: result.scanRecord?.deviceName ?: return
+                if (!name.startsWith("WHOOP", ignoreCase = true)) return
+
+                stopScanInternal(ctx)
+                lastDevice = result.device
+                advertisedName = result.scanRecord?.deviceName ?: name
+                val serial = name.drop("WHOOP".length).trim().ifEmpty { null }
+                mutableState.updateCopy { copy(serial = serial ?: this.serial) }
+                appendLog("found $name")
+                connectDevice(ctx, result.device)
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                if (activeScan !== this) return
+                stopScanInternal(ctx)
+                setStatus("scan failed $errorCode")
+                scheduleReconnect()
+            }
+        }
+        val filters = buildList {
+            lastDevice?.let { add(ScanFilter.Builder().setDeviceAddress(it.address).build()) }
+            advertisedName?.let { add(ScanFilter.Builder().setDeviceName(it).build()) }
+        }
+        activeScan = callback
         setStatus("scanning")
-        appendLog("scan started")
+        try {
+            if (filters.isEmpty()) scanner.startScan(callback)
+            else scanner.startScan(filters, ScanSettings.Builder().build(), callback)
+            mainHandler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
+        } catch (_: SecurityException) {
+            stopScanInternal(ctx)
+            setStatus("missing BLE permission")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectDevice(context: Context, device: BluetoothDevice) {
+        if (!intendedActive || gatt != null) return
+        setStatus("connecting")
+        gatt = try {
+            device.connectGatt(
+                context, false, gattCallback, BluetoothDevice.TRANSPORT_LE,
+                BluetoothDevice.PHY_LE_1M_MASK, mainHandler,
+            )
+        } catch (_: SecurityException) {
+            setStatus("missing BLE permission")
+            return
+        }
+        if (gatt == null) {
+            setStatus("could not start GATT connection")
+            scheduleReconnect()
+        } else {
+            mainHandler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
+        }
+    }
+
+    private val scanTimeout = Runnable {
+        val ctx = appContext ?: return@Runnable
+        if (activeScan == null) return@Runnable
+        stopScanInternal(ctx)
+        setStatus("scan timed out")
+        scheduleReconnect()
+    }
+
+    private val connectTimeout = Runnable {
+        if (gatt != null) lostConnection("connection or service discovery timed out")
     }
 
     fun buzz() {
@@ -137,21 +217,18 @@ object WhoopBle {
         )
     }
 
-    @SuppressLint("MissingPermission")
     fun stop() {
         intendedActive = false
         reconnectPending = false
         watchdogRunning = false
         mainHandler.removeCallbacks(reconnectRunnable)
         mainHandler.removeCallbacks(watchdogRunnable)
-        appContext?.let { stopScanInternal(it) }
+        appContext?.let(::stopScanInternal)
         unregisterAdapterStateReceiver()
-        clearQueue()
-        gatt?.close()
-        gatt = null
-        writeChar = null
-        seq = 0
-        rrBuf.clear()
+        closeGatt()
+        lastDevice = null
+        advertisedName = null
+        reconnect.reset()
         mutableState.value = LiveState(status = "idle")
     }
 
@@ -168,73 +245,65 @@ object WhoopBle {
 
     @SuppressLint("MissingPermission")
     private fun stopScanInternal(context: Context) {
-        if (!scanning) return
+        val callback = activeScan ?: return
+        activeScan = null
+        mainHandler.removeCallbacks(scanTimeout)
         if (!hasBlePermissions(context)) return
-        val scanner = context.getSystemService(BluetoothManager::class.java)
-            ?.adapter
-            ?.bluetoothLeScanner
-        scanner?.stopScan(scanCallback)
-        scanning = false
+        val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
+        runCatching { scanner?.stopScan(callback) }
     }
 
-    private val scanCallback = object : ScanCallback() {
-        @SuppressLint("MissingPermission")
-        override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val ctx = appContext ?: return
-            if (!hasBlePermissions(ctx)) return
-            val name = result.device.name ?: return
-            if (!name.uppercase().startsWith("WHOOP")) return
+    @SuppressLint("MissingPermission")
+    private fun closeGatt() {
+        mainHandler.removeCallbacks(connectTimeout)
+        mainHandler.removeCallbacks(expireHeartRate)
+        val closing = gatt
+        gatt = null
+        connectedAtMs = null
+        lastHeartRateLogMs = null
+        writeChar = null
+        clearQueue()
+        accum = Accum()
+        rrBuf.clear()
+        seq = 0
+        runCatching { closing?.close() }
+    }
 
-            stopScanInternal(ctx)
-            val serial = name.removePrefix("WHOOP").trim().ifEmpty { null }
-            mutableState.updateCopy {
-                copy(serial = serial ?: this.serial, status = "connecting")
-            }
-            appendLog("found $name")
-            gatt = result.device.connectGatt(ctx, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+    private fun lostConnection(reason: String) {
+        connectedAtMs?.let {
+            if (SystemClock.elapsedRealtime() - it >= STABLE_CONNECTION_MS) reconnect.reset()
         }
-
-        override fun onScanFailed(errorCode: Int) {
-            scanning = false
-            setStatus("scan failed $errorCode")
-            appendLog("scan failed $errorCode")
-            if (intendedActive) scheduleReconnect()
+        closeGatt()
+        mutableState.updateCopy {
+            copy(connected = false, status = "disconnected", hr = null, hrSource = null,
+                rmssd = null, sdnn = null, stressSI = null)
         }
+        appendLog(reason)
+        scheduleReconnect()
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothProfile.STATE_CONNECTED) {
-                this@WhoopBle.gatt = gatt
-                reconnectPending = false
-                reconnectBackoffMs = RECONNECT_INITIAL_DELAY_MS
-                mainHandler.removeCallbacks(reconnectRunnable)
+            if (this@WhoopBle.gatt !== gatt) return
+            if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                connectedAtMs = SystemClock.elapsedRealtime()
                 mutableState.updateCopy { copy(connected = true, status = "discovering") }
                 appendLog("connected")
-                if (!gatt.discoverServices()) {
-                    setStatus("discover failed to start")
-                }
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                clearQueue()
-                writeChar = null
-                this@WhoopBle.gatt = null
-                mutableState.updateCopy { copy(connected = false, status = "disconnected") }
-                appendLog("disconnected")
-                gatt.close()
-                if (intendedActive) scheduleReconnect()
+                if (!gatt.discoverServices()) lostConnection("could not start service discovery")
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                lostConnection("disconnected (GATT status $status)")
             }
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (this@WhoopBle.gatt !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                setStatus("service discovery failed $status")
-                appendLog("service discovery failed $status")
+                lostConnection("service discovery failed $status")
                 return
             }
-
-            this@WhoopBle.gatt = gatt
-            writeChar = null
+            mainHandler.removeCallbacks(connectTimeout)
+            setStatus("subscribing")
             // The custom fd4b service is ENCRYPTED — touching it (notify-enable or write) on a strap we are not
             // bonded to makes the firmware terminate the link (HCI status 0x16). The standard HR service 0x2A37 and
             // the DIS/battery reads are OPEN. So when unbonded, subscribe only to the open HR + read open device info
@@ -258,7 +327,7 @@ object WhoopBle {
             for (service in gatt.services.orEmpty()) {
                 for (ch in service.characteristics.orEmpty()) {
                     when {
-                        ch.uuid == WhoopUuids.CH_WRITE -> writeChar = ch
+                        ch.uuid == WhoopUuids.CH_WRITE && bonded -> writeChar = ch
                         ch.uuid == WhoopUuids.HR_CHAR -> enqueueEnableNotify(gatt, ch)
                         ch.uuid in customNotifyUuids ->
                             if (bonded) enqueueEnableNotify(gatt, ch)
@@ -268,12 +337,13 @@ object WhoopBle {
                 }
             }
 
-            mutableState.updateCopy { copy(status = "subscribing") }
             appendLog(if (bonded) "services ready (bonded)" else "services ready (open HR only — not bonded)")
             if (bonded && writeChar != null) {
                 mainHandler.postDelayed({
-                    write(cmd = 14, data = byteArrayOf(1))
-                    appendLog("event enable queued")
+                    if (this@WhoopBle.gatt === gatt) {
+                        write(cmd = 14, data = byteArrayOf(1))
+                        appendLog("event enable queued")
+                    }
                 }, ENABLE_EVENTS_DELAY_MS)
             }
         }
@@ -283,6 +353,7 @@ object WhoopBle {
             descriptor: BluetoothGattDescriptor,
             status: Int,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 appendLog("descriptor ${descriptor.characteristic.uuid.short()} failed $status")
             }
@@ -295,6 +366,7 @@ object WhoopBle {
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             @Suppress("DEPRECATION")
             handleCharacteristicRead(characteristic, characteristic.value ?: byteArrayOf(), status)
             completeGattOp()
@@ -306,6 +378,7 @@ object WhoopBle {
             value: ByteArray,
             status: Int,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             handleCharacteristicRead(characteristic, value, status)
             completeGattOp()
         }
@@ -315,6 +388,7 @@ object WhoopBle {
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 appendLog("write ${characteristic.uuid.short()} failed $status")
             }
@@ -326,6 +400,7 @@ object WhoopBle {
             gatt: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             @Suppress("DEPRECATION")
             handleNotification(characteristic.uuid, characteristic.value ?: byteArrayOf())
         }
@@ -335,6 +410,7 @@ object WhoopBle {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
+            if (this@WhoopBle.gatt !== gatt) return
             handleNotification(characteristic.uuid, value)
         }
     }
@@ -364,14 +440,19 @@ object WhoopBle {
                 mutableState.updateCopy { copy(firmware = firmware) }
                 appendLog("firmware $firmware")
             }
-            WhoopUuids.DIS_MODEL -> appendLog("model ${value.trimmedUtf8()}")
+            WhoopUuids.DIS_MODEL -> {
+                val model = value.trimmedUtf8().take(64)
+                mutableState.updateCopy { copy(model = model.ifEmpty { null }) }
+                appendLog("model $model")
+            }
             WhoopUuids.DIS_HW -> appendLog("hardware ${value.trimmedUtf8()}")
         }
     }
 
     private fun handleNotification(uuid: UUID, bytes: ByteArray) {
         if (uuid == WhoopUuids.HR_CHAR) {
-            val sample = StandardHR.parse(bytes) ?: return
+            val sample = StandardHR.parse(bytes)?.takeIf { it.hr > 0 } ?: return
+            recordHeartRate(sample.hr, "standard")
             rrBuf.addAll(sample.rr)
             while (rrBuf.size > 120) rrBuf.removeAt(0)
 
@@ -387,8 +468,6 @@ object WhoopBle {
 
             mutableState.updateCopy {
                 copy(
-                    hr = sample.hr,
-                    hrSource = "standard",
                     rrCount = rrCount + sample.rr.size,
                     rmssd = metrics?.rmssd ?: rmssd,
                     sdnn = metrics?.sdnn ?: sdnn,
@@ -417,6 +496,13 @@ object WhoopBle {
                 "short/${frame.size}"
             }
 
+            if (frame.size >= 10 && u8(frame, 8) == 47) {
+                val historyHeader = "header byte 5: ${u8(frame, 5)}, payload: $domain"
+                mutableState.updateCopy {
+                    copy(historyFrameCount = historyFrameCount + 1, lastHistoryHeader = historyHeader)
+                }
+            }
+
             if (frame.size >= 11 && u8(frame, 8) == 48) {
                 when (val event = u8(frame, 10)) {
                     7 -> appendLog("event charging on")
@@ -428,24 +514,14 @@ object WhoopBle {
 
             when (val record = WhoopDecode.decode(frame)) {
                 is WhoopRecord.RealtimeHR -> {
-                    mutableState.updateCopy {
-                        copy(
-                            hr = record.hr,
-                            hrSource = "k2",
-                            lastFrame = domain,
-                            status = "streaming",
-                        )
+                    if (record.hr > 0 && mutableState.value.hrSource != "standard") {
+                        recordHeartRate(record.hr, "k2")
                     }
+                    mutableState.updateCopy { copy(lastFrame = domain, status = "streaming") }
                 }
                 is WhoopRecord.K18 -> {
-                    mutableState.updateCopy {
-                        copy(
-                            hr = record.hr,
-                            hrSource = "k18",
-                            lastFrame = domain,
-                            status = "streaming",
-                        )
-                    }
+                    // Historical records have their own timestamp and do not refresh live HR.
+                    mutableState.updateCopy { copy(lastFrame = domain, status = "streaming") }
                 }
                 is WhoopRecord.Other -> {
                     mutableState.updateCopy { copy(lastFrame = domain, status = "streaming") }
@@ -458,6 +534,28 @@ object WhoopBle {
                 else -> {
                     mutableState.updateCopy { copy(lastFrame = domain, status = "streaming") }
                 }
+            }
+        }
+    }
+
+    private val expireHeartRate = Runnable {
+        mutableState.updateCopy { copy(hr = null, hrSource = null) }
+        appendLog("heart rate values paused")
+    }
+
+    private fun recordHeartRate(value: Int, source: String) {
+        mutableState.updateCopy {
+            copy(hr = value, hrSource = source, heartRatePackets = heartRatePackets + 1, status = "streaming")
+        }
+        mainHandler.removeCallbacks(expireHeartRate)
+        mainHandler.postDelayed(expireHeartRate, HR_TIMEOUT_MS)
+
+        if (BuildConfig.DEBUG) {
+            val now = SystemClock.elapsedRealtime()
+            val lastLog = lastHeartRateLogMs
+            if (lastLog == null || now - lastLog >= HR_LOG_INTERVAL_MS) {
+                lastHeartRateLogMs = now
+                Log.d("WhoobBle", "HR stream source=$source packets=${mutableState.value.heartRatePackets}")
             }
         }
     }
@@ -587,7 +685,7 @@ object WhoopBle {
     private fun scheduleReconnect() {
         if (reconnectPending || !intendedActive) return
         val ctx = appContext ?: return
-        if (mutableState.value.connected || scanning) return
+        if (gatt != null || activeScan != null) return
         if (!hasBlePermissions(ctx)) {
             setStatus("missing BLE permission")
             return
@@ -598,18 +696,20 @@ object WhoopBle {
         }
 
         reconnectPending = true
-        val delayMs = reconnectBackoffMs
-        reconnectBackoffMs = (reconnectBackoffMs * 2).coerceAtMost(RECONNECT_MAX_DELAY_MS)
+        val attempt = reconnect.next(lastDevice != null)
+        reconnectDirect = attempt.direct
         mutableState.updateCopy { copy(status = "reconnecting...") }
-        appendLog("reconnecting in ${delayMs / 1000}s")
-        mainHandler.postDelayed(reconnectRunnable, delayMs)
+        val message = "retry in ${attempt.delayMs / 1000}s (${if (attempt.direct) "known strap" else "scan"})"
+        appendLog(message)
+        if (BuildConfig.DEBUG) Log.d("WhoobBle", message)
+        mainHandler.postDelayed(reconnectRunnable, attempt.delayMs)
     }
 
     private val reconnectRunnable = Runnable {
         reconnectPending = false
         if (!intendedActive) return@Runnable
         val ctx = appContext ?: return@Runnable
-        if (mutableState.value.connected || scanning) return@Runnable
+        if (gatt != null || activeScan != null) return@Runnable
         if (!hasBlePermissions(ctx)) {
             setStatus("missing BLE permission")
             return@Runnable
@@ -619,8 +719,9 @@ object WhoopBle {
             return@Runnable
         }
 
-        appendLog("reconnecting...")
-        startScanInternal()
+        val device = lastDevice
+        if (reconnectDirect && device != null) connectDevice(ctx, device)
+        else startScanInternal()
     }
 
     private fun startWatchdog() {
@@ -638,8 +739,8 @@ object WhoopBle {
             val ctx = appContext
             if (
                 ctx != null &&
-                !mutableState.value.connected &&
-                !scanning &&
+                gatt == null &&
+                activeScan == null &&
                 hasBlePermissions(ctx) &&
                 isBluetoothOn(ctx)
             ) {
@@ -687,19 +788,15 @@ object WhoopBle {
         adapterStateReceiverRegistered = false
     }
 
-    @SuppressLint("MissingPermission")
     private fun handleBluetoothOff(context: Context) {
-        if (scanning) {
-            runCatching { stopScanInternal(context) }
-            scanning = false
-        }
+        stopScanInternal(context)
         reconnectPending = false
         mainHandler.removeCallbacks(reconnectRunnable)
-        clearQueue()
-        writeChar = null
-        gatt?.close()
-        gatt = null
-        mutableState.updateCopy { copy(connected = false, status = "bluetooth off") }
+        closeGatt()
+        mutableState.updateCopy {
+            copy(connected = false, status = "bluetooth off", hr = null, hrSource = null,
+                rmssd = null, sdnn = null, stressSI = null)
+        }
         appendLog("bluetooth off")
     }
 
@@ -727,8 +824,11 @@ object WhoopBle {
     private fun u8(bytes: ByteArray, index: Int): Int = bytes[index].toInt() and 0xFF
 
     private const val ENABLE_EVENTS_DELAY_MS = 2_000L
-    private const val RECONNECT_INITIAL_DELAY_MS = 2_000L
-    private const val RECONNECT_MAX_DELAY_MS = 10_000L
+    private const val SCAN_TIMEOUT_MS = 15_000L
+    private const val CONNECT_TIMEOUT_MS = 15_000L
+    private const val STABLE_CONNECTION_MS = 15_000L
+    private const val HR_TIMEOUT_MS = 12_000L
+    private const val HR_LOG_INTERVAL_MS = 5_000L
     private const val WATCHDOG_INTERVAL_MS = 15_000L
     private const val MAX_LOG_LINES = 50
 }

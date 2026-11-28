@@ -28,7 +28,7 @@ class WhoopBleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ble)
-            .setContentTitle("GenieMax WHOOP")
+            .setContentTitle("Whoob WHOOP")
             .setContentText("BLE connection is active")
             .setOngoing(true)
             .build()
