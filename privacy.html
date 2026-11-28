@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How the Whoob Android app handles Bluetooth measurements and data from your WHOOP account.">
+  <title>Whoob Privacy Policy</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: #f5f8f7;
+      --page: #ffffff;
+      --text: #172623;
+      --muted: #435851;
+      --line: #cbdad5;
+      --link: #116249;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #111b19;
+        --page: #182522;
+        --text: #e9f1ee;
+        --muted: #b4c7c0;
+        --line: #405751;
+        --link: #96d9c5;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font: 1rem/1.65 system-ui, sans-serif;
+    }
+
+    main {
+      max-width: 46rem;
+      margin: clamp(0.75rem, 4vw, 4rem) auto;
+      padding: clamp(1.25rem, 5vw, 3.25rem);
+      border: 1px solid var(--line);
+      border-top: 0.3rem solid var(--link);
+      background: var(--page);
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(2rem, 5vw, 2.85rem);
+      letter-spacing: -0.035em;
+      line-height: 1.14;
+    }
+
+    h2 {
+      margin: 2rem 0 0.45rem;
+      font-size: 1.22rem;
+      line-height: 1.3;
+    }
+
+    p, ul { margin: 0 0 0.8rem; }
+    ul { padding-inline-start: 1.25rem; }
+    li { margin: 0 0 0.4rem; }
+    a { color: var(--link); text-underline-offset: 0.16em; }
+    .date { margin-bottom: 1.55rem; color: var(--muted); }
+
+    @media (max-width: 48rem) {
+      main { margin-inline: 0.75rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Whoob Privacy Policy</h1>
+    <p class="date">Last updated <time datetime="2026-11-28">28 November 2026</time></p>
+    <p>
+      This policy covers the Whoob Android app, its WHOOP sign-in service, and this site.
+      Whoob is a fitness app maintained by the <a href="https://github.com/diamondza">diamondza GitHub account</a>.
+    </p>
+
+    <h2>Bluetooth measurements</h2>
+    <p>
+      When you connect a strap, Whoob reads heart rate, the time between heartbeats, battery level,
+      and device details such as the model, serial number, and firmware version.
+      The app uses these details to display live readings and check the connection.
+      Whoob calculates heart rate variability on the phone and saves rolling heart rate and
+      variability baselines in app storage.
+    </p>
+
+    <h2>WHOOP account data</h2>
+    <p>
+      Connecting your account is optional. After you grant access on WHOOP's sign-in page,
+      Whoob reads the following data when available.
+    </p>
+    <ul>
+      <li>Sleep and naps, including timing, stage durations, and breathing rate during sleep.</li>
+      <li>Recovery scores, skin temperature, blood oxygen, resting heart rate, and heart rate variability.</li>
+      <li>Daily cycles and workouts, including strain, steps, heart rate, and workout details.</li>
+      <li>Account measurements such as height, weight, and maximum heart rate.</li>
+    </ul>
+    <p>
+      The app requests the past seven days of sleep, recovery, cycles, and workouts, plus the
+      current account measurements. It requests permission to renew access so you can refresh data
+      without signing in each time.
+    </p>
+
+    <h2>How Whoob handles account data</h2>
+    <p>
+      You enter your WHOOP password on WHOOP's site. Whoob's sign-in service exchanges the
+      authorization code for tokens and uses the refresh token when you need a new access token.
+      The sign-in service handles those values for the duration of each request. Whoob saves the
+      tokens in app storage protected with a key kept in Android Keystore.
+    </p>
+    <p>
+      Whoob retrieves health records directly from WHOOP over HTTPS and holds them in app memory
+      to show them in Vitals. The sign-in service handles account authorization.
+      Whoob uses the records to show you your data and keeps the account records out of encrypted
+      sync and the app's coach.
+    </p>
+    <p>WHOOP handles your WHOOP account under its <a href="https://www.whoop.com/us/en/full-privacy-policy/">privacy policy</a>.</p>
+
+    <h2>Optional developer sync</h2>
+    <p>
+      In development builds configured for cloud sync, selecting that feature in Diagnostics can
+      start Google sign-in. If you run sync, the configured service receives an encrypted copy of
+      the local app data, an app device identifier, and sync timestamps. The recovery phrase is used
+      on the phone to protect the copy.
+    </p>
+
+    <h2>Your controls</h2>
+    <ul>
+      <li>
+        Choose <strong>Disconnect WHOOP account</strong> in <strong>Vitals</strong> to revoke Whoob's
+        access and remove its saved sign-in and displayed account data.
+      </li>
+      <li>Clear Whoob's app storage in Android settings or uninstall the app to remove its local data.</li>
+      <li>Use the <a href="https://privacy.whoop.com/">WHOOP Privacy Center</a> for data held by WHOOP.</li>
+    </ul>
+
+    <h2>Website and contact</h2>
+    <p>
+      GitHub Pages hosts this page. GitHub records visitor IP addresses for security under the
+      <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.
+    </p>
+    <p>
+      For privacy questions or requests about Whoob, contact the project maintainer through the
+      <a href="https://github.com/diamondza">diamondza GitHub profile</a>.
+      Keep personal health data out of public posts.
+    </p>
+    <p>Policy updates appear on this page with a new date.</p>
+  </main>
+</body>
+</html>
