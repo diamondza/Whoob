@@ -1,0 +1,337 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "fn": "tanakaHRmax",
+      "args": {
+        "age": 25
+      },
+      "expected": 190.5
+    },
+    {
+      "fn": "tanakaHRmax",
+      "args": {
+        "age": 40
+      },
+      "expected": 180.0
+    },
+    {
+      "fn": "karvonenHRR",
+      "args": {
+        "hr": 140,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 0.6327272727272727
+    },
+    {
+      "fn": "karvonenZone",
+      "args": {
+        "hr": 140,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 2
+    },
+    {
+      "fn": "karvonenZone",
+      "args": {
+        "hr": 53,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 0
+    },
+    {
+      "fn": "karvonenZone",
+      "args": {
+        "hr": 200,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 4
+    },
+    {
+      "fn": "banisterTRIMP",
+      "args": {
+        "dtMin": 30,
+        "hrr": 0.6,
+        "male": true
+      },
+      "expected": 36.45521989756412
+    },
+    {
+      "fn": "banisterTRIMP",
+      "args": {
+        "dtMin": 30,
+        "hrr": 0.6,
+        "male": false
+      },
+      "expected": 42.16324492409392
+    },
+    {
+      "fn": "uthVO2max",
+      "args": {
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 54.99339622641509
+    },
+    {
+      "fn": "kcalPerMin",
+      "args": {
+        "hr": 140,
+        "weightKg": 80,
+        "age": 30,
+        "male": true
+      },
+      "expected": 13.189316443594649
+    },
+    {
+      "fn": "kcalPerMin",
+      "args": {
+        "hr": 140,
+        "weightKg": 80,
+        "age": 30,
+        "male": false
+      },
+      "expected": 8.203107074569788
+    },
+    {
+      "fn": "mifflinBMR",
+      "args": {
+        "weightKg": 83,
+        "heightCm": 183,
+        "age": 25,
+        "male": true
+      },
+      "expected": 1853.75
+    },
+    {
+      "fn": "katchMcArdleBMR",
+      "args": {
+        "weightKg": 83,
+        "bodyFatPct": 12
+      },
+      "expected": 1947.6640000000002
+    },
+    {
+      "fn": "epocKcal",
+      "args": {
+        "strain": 12,
+        "activeKcal": 600
+      },
+      "expected": 59.14285714285714
+    },
+    {
+      "fn": "branchedKcalPerMin",
+      "args": {
+        "hr": 140,
+        "accelG": 0.2,
+        "weightKg": 80,
+        "heightCm": 180,
+        "age": 30,
+        "male": true,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 13.189316443594649
+    },
+    {
+      "fn": "branchedKcalPerMin",
+      "args": {
+        "hr": 140,
+        "accelG": null,
+        "weightKg": 80,
+        "heightCm": 180,
+        "age": 30,
+        "male": true,
+        "hrMax": 190.5,
+        "hrRest": 53
+      },
+      "expected": 13.189316443594649
+    },
+    {
+      "fn": "metKcal",
+      "args": {
+        "type": "Run",
+        "weightKg": 80,
+        "minutes": 40
+      },
+      "expected": 504.0
+    },
+    {
+      "fn": "reconcileSessionKcal",
+      "args": {
+        "hrKcal": 500,
+        "type": "Run",
+        "weightKg": 80,
+        "minutes": 40,
+        "avgHRR": 0.4
+      },
+      "expected": {
+        "kcal": 500,
+        "method": "HR"
+      }
+    },
+    {
+      "fn": "reconcileSessionKcal",
+      "args": {
+        "hrKcal": 500,
+        "type": "Strength",
+        "weightKg": 80,
+        "minutes": 40,
+        "avgHRR": 0.4
+      },
+      "expected": {
+        "kcal": 280.0,
+        "method": "MET"
+      }
+    },
+    {
+      "fn": "reconcileSessionKcal",
+      "args": {
+        "hrKcal": 500,
+        "type": "Run",
+        "weightKg": 80,
+        "minutes": 40,
+        "avgHRR": 0.2
+      },
+      "expected": {
+        "kcal": 504.0,
+        "method": "MET"
+      }
+    },
+    {
+      "fn": "stepsKcal",
+      "args": {
+        "steps": 10000,
+        "weightKg": 80,
+        "heightCm": 180
+      },
+      "expected": 441.1584
+    },
+    {
+      "fn": "energyBalance",
+      "args": {
+        "expended": 2500,
+        "intake": 2000,
+        "weightKg": 80
+      },
+      "expected": {
+        "balance": -500,
+        "kgPerWeek": -0.45454545454545453,
+        "lbPerWeek": -1.0,
+        "status": "deficit_healthy"
+      }
+    },
+    {
+      "fn": "energyBalance",
+      "args": {
+        "expended": 2000,
+        "intake": 2400,
+        "weightKg": 80
+      },
+      "expected": {
+        "balance": 400,
+        "kgPerWeek": 0.36363636363636365,
+        "lbPerWeek": 0.8,
+        "status": "surplus"
+      }
+    },
+    {
+      "fn": "recoveryHours",
+      "args": {
+        "strain": 12,
+        "recovery": 40
+      },
+      "expected": 26.0
+    },
+    {
+      "fn": "trainingEffectAerobic",
+      "args": {
+        "zoneMin": [
+          10,
+          20,
+          15,
+          5,
+          2
+        ]
+      },
+      "expected": 2.2333333333333334
+    },
+    {
+      "fn": "trainingEffectAnaerobic",
+      "args": {
+        "zoneMin": [
+          10,
+          20,
+          15,
+          5,
+          2
+        ]
+      },
+      "expected": 1.375
+    },
+    {
+      "fn": "autonomicBalance",
+      "args": {
+        "sd1": 40,
+        "sd2": 50
+      },
+      "expected": {
+        "ratio": 0.8,
+        "label": "Parasympathetic (recovery)"
+      }
+    },
+    {
+      "fn": "autonomicBalance",
+      "args": {
+        "sd1": 10,
+        "sd2": 0
+      },
+      "expected": {
+        "ratio": 0.0,
+        "label": "-"
+      }
+    },
+    {
+      "fn": "fitnessAgeBreakdown",
+      "args": {
+        "vo2max": 30,
+        "rhr": 50,
+        "bodyFatPct": 28,
+        "smi": 6.5,
+        "measured": false,
+        "age": 30,
+        "male": true
+      },
+      "expected": {
+        "fitnessAge": 48.315384615384616,
+        "chronoAge": 30,
+        "vo2": 30,
+        "vo2BaselineAge": 44.61538461538461,
+        "terms": [
+          {
+            "key": "rhr",
+            "inputValue": 50,
+            "deltaYears": -0.8,
+            "measured": true
+          },
+          {
+            "key": "fat",
+            "inputValue": 28,
+            "deltaYears": 1.5,
+            "measured": false
+          },
+          {
+            "key": "muscle",
+            "inputValue": 6.5,
+            "deltaYears": 3.0,
+            "measured": false
+          }
+        ]
+      }
+    }
+  ]
+}

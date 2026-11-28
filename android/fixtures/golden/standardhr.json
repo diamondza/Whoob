@@ -1,0 +1,113 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "hr8_only",
+      "bytes": [
+        0,
+        60
+      ],
+      "expected": {
+        "hr": 60,
+        "rr": []
+      }
+    },
+    {
+      "name": "hr16",
+      "bytes": [
+        1,
+        44,
+        1
+      ],
+      "expected": {
+        "hr": 300,
+        "rr": []
+      }
+    },
+    {
+      "name": "hr8_rr_filtered",
+      "bytes": [
+        16,
+        60,
+        0,
+        4,
+        64,
+        3,
+        0,
+        1,
+        0,
+        9
+      ],
+      "expected": {
+        "hr": 60,
+        "rr": [
+          1000.0,
+          812.5
+        ]
+      }
+    },
+    {
+      "name": "hr8_energy_rr",
+      "bytes": [
+        8,
+        60,
+        232,
+        3,
+        0,
+        4
+      ],
+      "expected": {
+        "hr": 60,
+        "rr": [
+          1000.0
+        ]
+      }
+    },
+    {
+      "name": "hr16_energy_rr",
+      "bytes": [
+        9,
+        44,
+        1,
+        255,
+        0,
+        64,
+        3
+      ],
+      "expected": {
+        "hr": 300,
+        "rr": [
+          812.5
+        ]
+      }
+    },
+    {
+      "name": "too_short",
+      "bytes": [
+        5
+      ],
+      "expected": null
+    },
+    {
+      "name": "odd_trailing",
+      "bytes": [
+        0,
+        60,
+        0,
+        4,
+        16
+      ],
+      "expected": {
+        "hr": 60,
+        "rr": [
+          1000.0
+        ]
+      }
+    },
+    {
+      "name": "empty",
+      "bytes": [],
+      "expected": null
+    }
+  ]
+}

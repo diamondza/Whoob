@@ -1,0 +1,100 @@
+{
+  "aiBaseURL" : "",
+  "aiModel" : "google\/gemini-2.5-flash",
+  "aiProvider" : 0,
+  "bodyScans" : [
+
+  ],
+  "calorieGoal" : 1,
+  "coachMemo" : "synthetic test memo — not real data",
+  "favoriteFoods" : [
+
+  ],
+  "history" : {
+    "cap" : 400,
+    "days" : [
+
+    ]
+  },
+  "hrvBaseline" : {
+    "alpha" : 0.25,
+    "mean" : 51.70733642578125,
+    "n" : 8,
+    "variance" : 12.501078989356756
+  },
+  "intakeEntries" : {
+
+  },
+  "intakeLog" : {
+    "2026-06-18" : 2100,
+    "2026-06-19" : 1850
+  },
+  "journal" : [
+
+  ],
+  "moveGoal" : 500,
+  "params" : {
+    "cusumH" : 5,
+    "cusumK" : 0.5,
+    "recoveryWeights" : [
+      0.55,
+      0.2,
+      0.1,
+      0.15
+    ],
+    "strainTau" : 100
+  },
+  "profile" : {
+    "activity" : 2,
+    "age" : 25,
+    "heightCm" : 183,
+    "male" : true,
+    "weightKg" : 83
+  },
+  "respBaseline" : {
+    "alpha" : 0.0645,
+    "mean" : 0,
+    "n" : 0,
+    "variance" : 0
+  },
+  "restBaselineDate" : "",
+  "restHRBaseline" : {
+    "alpha" : 0.13,
+    "mean" : 0,
+    "n" : 0,
+    "variance" : 0
+  },
+  "restHRVBaseline" : {
+    "alpha" : 0.13,
+    "mean" : 45.39,
+    "n" : 2,
+    "variance" : 1.0179
+  },
+  "restTempBaseline" : {
+    "alpha" : 0.13,
+    "mean" : 0,
+    "n" : 0,
+    "variance" : 0
+  },
+  "rhrBaseline" : {
+    "alpha" : 0.0645,
+    "mean" : 60.05671617225,
+    "n" : 4,
+    "variance" : 0.5284336203053083
+  },
+  "sleepBaseline" : {
+    "alpha" : 0.0645,
+    "mean" : 0,
+    "n" : 0,
+    "variance" : 0
+  },
+  "tempBaseline" : {
+    "alpha" : 0.0645,
+    "mean" : 0,
+    "n" : 0,
+    "variance" : 0
+  },
+  "workouts" : [
+
+  ]
+}

@@ -1,0 +1,186 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "fn": "phi",
+      "args": {
+        "s": 0.0
+      },
+      "expected": 0.5
+    },
+    {
+      "fn": "phi",
+      "args": {
+        "s": 1.0
+      },
+      "expected": 0.8413447460685428
+    },
+    {
+      "fn": "phi",
+      "args": {
+        "s": -1.5
+      },
+      "expected": 0.06680720126885809
+    },
+    {
+      "fn": "phi",
+      "args": {
+        "s": 2.3
+      },
+      "expected": 0.9892758899783242
+    },
+    {
+      "fn": "recovery",
+      "args": {
+        "zHRV": 1,
+        "zRHR": -1,
+        "zRR": -1,
+        "zSleep": 1
+      },
+      "expected": 84.13447460685428
+    },
+    {
+      "fn": "recovery",
+      "args": {
+        "zHRV": 0,
+        "zRHR": 0,
+        "zRR": 0,
+        "zSleep": 0
+      },
+      "expected": 50.0
+    },
+    {
+      "fn": "recovery",
+      "args": {
+        "zHRV": -0.8,
+        "zRHR": 1.2,
+        "zRR": 0.5,
+        "zSleep": -0.3
+      },
+      "expected": 21.91698297933774
+    },
+    {
+      "fn": "recovery_w",
+      "args": {
+        "zHRV": 1,
+        "zRHR": 1,
+        "zRR": 1,
+        "zSleep": 1,
+        "weights": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "expected": 84.13447460685428
+    },
+    {
+      "fn": "recovery_w",
+      "args": {
+        "zHRV": 1,
+        "zRHR": 1,
+        "zRR": 1,
+        "zSleep": 1,
+        "weights": [
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      "expected": 15.865525393145713
+    },
+    {
+      "fn": "strain",
+      "args": {
+        "trimp": 130,
+        "tau": 153.42892514869774
+      },
+      "expected": 12.0
+    },
+    {
+      "fn": "strain",
+      "args": {
+        "trimp": 50,
+        "tau": 100
+      },
+      "expected": 8.262856146034698
+    },
+    {
+      "fn": "calibrateTau",
+      "args": {
+        "whoopStrain": 12,
+        "trimp": 130
+      },
+      "expected": 153.42892514869774
+    },
+    {
+      "fn": "acwr",
+      "args": {
+        "acute": 12,
+        "chronic": 10
+      },
+      "expected": 1.2
+    },
+    {
+      "fn": "acwr",
+      "args": {
+        "acute": 10,
+        "chronic": 0
+      },
+      "expected": null
+    },
+    {
+      "fn": "readiness",
+      "args": {
+        "recovery": 80,
+        "sleepScore": 80,
+        "tsbNorm": 50,
+        "illnessPenalty": 0
+      },
+      "expected": 74.0
+    },
+    {
+      "fn": "readiness",
+      "args": {
+        "recovery": 100,
+        "sleepScore": 100,
+        "tsbNorm": 100,
+        "illnessPenalty": 0
+      },
+      "expected": 100
+    },
+    {
+      "fn": "readiness",
+      "args": {
+        "recovery": 0,
+        "sleepScore": 0,
+        "tsbNorm": 0,
+        "illnessPenalty": 50
+      },
+      "expected": 0
+    },
+    {
+      "fn": "performanceModel",
+      "args": {
+        "dailyLoads": [
+          0.9,
+          3.3
+        ]
+      },
+      "expected": [
+        {
+          "ctl": 0.021175482012981063,
+          "atl": 0.11980989022483657,
+          "tsb": -0.09863440821185551
+        },
+        {
+          "ctl": 0.09832069268448707,
+          "atl": 0.5431634768318069,
+          "tsb": -0.4448427841473198
+        }
+      ]
+    }
+  ]
+}

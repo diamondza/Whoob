@@ -1,50 +1,31 @@
-<div align="center">
+# Whoob
 
-# GenieMax
+Whoob is an independent Android app for WHOOP straps, based on [GenieMax](https://github.com/satayutata/geniemax-app). Today shows live heart rate over Bluetooth alongside recovery, strain, and sleep data from your WHOOP account.
 
-### Recovery, sleep & strain — from your heart-rate strap, private on your device.
+## App source
 
-[![Platform](https://img.shields.io/badge/platform-iOS%2016%2B-0b0d12?style=flat-square&logo=apple)](https://www.apple.com/ios/)
-[![TestFlight](https://img.shields.io/badge/TestFlight-Join%20beta-7c8cff?style=flat-square&logo=apple)](https://testflight.apple.com/join/XNHDWMgh)
-[![Privacy](https://img.shields.io/badge/data-on--device-57e0c8?style=flat-square)](https://satayutata.github.io/geniemax/privacy.html)
+| Path | Contents |
+|---|---|
+| [Android app](android/app) | Today, Monitor, Vitals, Trends, Coach, and Bluetooth diagnostics |
+| [Android core](android/core) | Kotlin algorithms and Bluetooth packet decoding |
+| [WHOOP OAuth broker](whoop-broker) | Go service that keeps the WHOOP client secret outside the app |
+| [iOS app](whoop-app) | Upstream Swift app, demo, and WhoopCore package |
 
-[**Website**](https://satayutata.github.io/geniemax/) · [**Privacy**](https://satayutata.github.io/geniemax/privacy.html) · [**Support**](https://satayutata.github.io/geniemax/support.html)
+## Build the Android app
 
-</div>
+Install JDK 17 and Android SDK 35. From the repository root, run:
 
----
+```sh
+cd android
+./gradlew :app:assembleDebug
+```
 
-GenieMax turns the data from a Bluetooth heart-rate strap into clear, daily guidance — how recovered you are, how hard you trained, and how well you slept — measured against **your own** baseline and kept **private on your device**.
+Open the `android` directory in Android Studio and run the `:app` configuration. On a phone, open **Monitor** and tap **Connect / Scan** to connect a strap. Use **Demo data** to preview the screens on an emulator. See the [Android guide](android/README.md) for tests and WHOOP account setup.
 
-## Features
+## Privacy and license
 
-- **Recovery score** — daily 0–100 from overnight HRV, resting heart rate, and sleep vs. your rolling baseline.
-- **Strain & training load** — day/workout load with fitness, fatigue, and form trends.
-- **Sleep analysis** — stages, efficiency, regularity, and a personal sleep-need target.
-- **Live workouts** — real-time heart-rate zones, calories, distance, and laps.
-- **Body composition** — track muscle, fat, and water over time.
-- **AI coach (bring your own key)** — grounded, personal answers about your data.
+- [Whoob Privacy Policy](https://diamondza.github.io/Whoob/privacy.html)
+- [App source license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md)
+- [Existing website terms](SITE-LICENSE) cover the website files in the repository root and `assets/`.
 
-## Privacy
-
-Your health data lives in protected storage on your iPhone. There is no server quietly collecting it. Optional features (encrypted sync, iCloud export, the AI coach, Apple Health) are **off by default** and only act when you turn them on. No ads, no third-party tracking, nothing sold. See the [Privacy Policy](https://satayutata.github.io/geniemax/privacy.html).
-
-## Install
-
-GenieMax is in beta on TestFlight: **[testflight.apple.com/join/XNHDWMgh](https://testflight.apple.com/join/XNHDWMgh)**
-
-1. Install the free TestFlight app from the App Store.
-2. Open the link above and tap **Install**.
-3. Connect a compatible Bluetooth heart-rate strap and you're set.
-
-## Requirements
-
-iPhone on iOS 16+ · a compatible Bluetooth heart-rate strap · no subscription · bring your own AI provider key for the coach.
-
-## Support
-
-Questions or feedback: [satayutata@gmail.com](mailto:satayutata@gmail.com) — or see the [Support page](https://satayutata.github.io/geniemax/support.html).
-
----
-
-<div align="center"><sub>© 2026 GenieMax · Built by Satayu Phattanachai</sub></div>
+WHOOP is a trademark of its owner. Whoob is independent and provides data for wellness and education.

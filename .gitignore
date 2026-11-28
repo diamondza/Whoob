@@ -1,0 +1,74 @@
+# === Secrets (NEVER commit) ===
+keys/
+*.p8
+*.mobileprovision
+*.cer
+*.certSigningRequest
+**/auth.json
+
+# === Huge data / artifacts ===
+captures/
+**/node_modules/
+**/.gradle/
+**/build/
+**/.build/
+**/DerivedData/
+*.xcuserstate
+.firebase/
+
+# === Orchestration scratch ===
+_codex_out.md
+_codex_*.md
+_codex_*.log
+
+# === OS / editor ===
+.DS_Store
+Thumbs.db
+*.swp
+
+# Embedded research repo
+.research/goose/
+
+# Android local SDK path
+android/local.properties
+
+# Codex task scratch
+android/_*_task.md
+
+# === Open-source prep scratch (Phase 0+) ===
+_os_out.md
+_os_audit.md
+_os_task*.md
+_os_audit_task*.md
+_os/
+_internal/
+
+# === Personal health data (PHI) — never commit ===
+**/whoop_state_*.json
+**/whoop_state.backup.json
+**/accounts.json
+**/dayhrlog_*.json
+**/nightbuffer_*.json
+**/chatlog_*.json
+**/rhythmlog_*.json
+**/liveday_*.json
+**/e2ee_envelope_*.json
+**/e2ee_sync_*.json
+
+# === Build caches / raw captures / release artifacts (Phase 3) ===
+__pycache__/
+*.pyc
+*.xcarchive
+*.ipa
+btsnoop*.log
+.wrangler/
+.env
+!.env.example
+ExportOptions.plist
+
+# === XcodeGen output (regenerate with `xcodegen generate`) ===
+whoop-app/ios-app-template/*.xcodeproj/
+whoop-app/ios-app-template/*.entitlements
+whoop-app/ios-app-template/App/Info.plist
+whoop-app/ios-app-template/AppDemo/Info.plist
+whoop-app/ios-app-template/Widgets/Info.plist

@@ -1,0 +1,120 @@
+name: WhoopLocal
+options:
+  bundleIdPrefix: com.tata
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  WhoopCore:
+    path: ../WhoopCore
+schemes:
+  WhoopLocal:
+    build:
+      targets: { WhoopLocal: all }
+  WhoopDemo:
+    build:
+      targets: { WhoopDemo: all }
+targets:
+  WhoopLocal:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - App
+    dependencies:
+      - package: WhoopCore
+        product: WhoopCore
+      - package: WhoopCore
+        product: WhoopUI
+      - target: WhoopWidgets               # embed the Live Activity widget extension
+    entitlements:
+      path: WhoopLocal.entitlements        # HealthKit + Sign in with Apple — preserved across xcodegen regenerates
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.applesignin: [Default]   # login gate L1: Sign in with Apple
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.tata.whooplocal]   # iCloud auto-export → PC assistant
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.tata.whooplocal]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GenieMax
+        CFBundleName: GenieMax
+        NSBluetoothAlwaysUsageDescription: "GenieMax connects to your heart-rate strap over Bluetooth."
+        NSHealthUpdateUsageDescription: "GenieMax writes your recovery metrics to Apple Health."
+        NSHealthShareUsageDescription: "GenieMax reads weight, body composition and steps from Apple Health (e.g. InBody, a smart scale, or iPhone)."
+        NSCameraUsageDescription: "GenieMax scans food barcodes to log calories."
+        NSPhotoLibraryAddUsageDescription: "GenieMax saves your sleep graph to Photos."
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UIBackgroundModes: [bluetooth-central]
+        UILaunchScreen: {}
+        NSUbiquitousContainers:                            # iCloud auto-export: document-scope-public so iCloud-for-Windows syncs it to the PC
+          iCloud.com.tata.whooplocal:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: GenieMax
+            NSUbiquitousContainerSupportedFolderLevels: Any
+        GIDClientID: "YOUR_IOS_CLIENT_ID.apps.googleusercontent.com"
+        CFBundleURLTypes:                                  # Google sign-in callback (reversed client id, GenieMax project)
+          - CFBundleURLSchemes:
+              - "com.googleusercontent.apps.YOUR_IOS_CLIENT_ID"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tata.whooplocal
+        DEVELOPMENT_TEAM: ""  # your Apple Developer Team ID
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+  WhoopDemo:                              # separate demo app — always shows mock data on device, no BLE/Health
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - AppDemo
+    dependencies:
+      - package: WhoopCore
+        product: WhoopCore
+      - package: WhoopCore
+        product: WhoopUI
+    info:
+      path: AppDemo/Info.plist
+      properties:
+        CFBundleDisplayName: GenieMax Demo
+        CFBundleName: GenieMax
+        NSCameraUsageDescription: "GenieMax scans food barcodes to log calories."
+        NSPhotoLibraryAddUsageDescription: "GenieMax saves your sleep graph to Photos."
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tata.whoopdemo
+        DEVELOPMENT_TEAM: ""  # your Apple Developer Team ID
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+  WhoopWidgets:                           # Live Activity widget extension (Lock Screen + Dynamic Island workout card)
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources:
+      - Widgets
+    dependencies:
+      - package: WhoopCore
+        product: WhoopCore
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: GenieMax
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tata.whooplocal.widgets
+        DEVELOPMENT_TEAM: ""  # your Apple Developer Team ID
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
